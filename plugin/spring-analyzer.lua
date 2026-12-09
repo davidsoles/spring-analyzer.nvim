@@ -14,6 +14,7 @@ local function print_help()
       "",
       ":SpringAnalyzer                 Open the endpoint picker",
       ":SpringAnalyzer events          Show publishers and subscribers",
+      ":SpringAnalyzer scheduled       Show scheduled tasks",
       ":SpringAnalyzer refresh         Clear cache and rescan",
       ":SpringAnalyzer clear           Clear the current project cache",
       ":SpringAnalyzer clear all       Clear all caches",
@@ -33,6 +34,12 @@ local subcommands = {
     desc = "Show publishers and subscribers",
     run = function()
       spring().show_events()
+    end,
+  },
+  scheduled = {
+    desc = "Show scheduled tasks",
+    run = function()
+      spring().show_scheduled()
     end,
   },
   refresh = {
@@ -125,6 +132,6 @@ vim.api.nvim_create_user_command("SpringAnalyzer", function(opts)
   entry.run(args)
 end, {
   nargs = "*",
-  desc = "SpringAnalyzer: endpoints and diagnostics",
+  desc = "SpringAnalyzer: endpoints, events, scheduled tasks, diagnostics",
   complete = complete,
 })

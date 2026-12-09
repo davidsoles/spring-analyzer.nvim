@@ -9,8 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Planned
 
-- Scheduled task extraction
 - Per-file incremental cache updates
+
+## [1.5.0] - 2026-12-09
+
+### Added
+
+- Scheduled task picker: `:SpringAnalyzer scheduled` lists `@Scheduled` methods
+  with cron, fixed-rate, and fixed-delay details.
+- Scheduled tasks and `schedulingEnabled` are stored in the project cache.
+- Support for scanner JSON schema version 3.
+- `scheduled tasks` and `scheduling enabled` in status and doctor output.
+- Default scanner version bumped to `1.3.0`.
+
+### Changed
+
+- Recommended keymap `<leader>ct` for scheduled tasks.
+
+### Notes
+
+- Scheduled tasks require scanner 1.3.0 or newer (schema 3).
 
 ## [1.4.0] - 2026-11-05
 

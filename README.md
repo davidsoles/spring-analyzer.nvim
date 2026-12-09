@@ -18,6 +18,8 @@ application.
 - Snacks picker with fuzzy matching by HTTP verb, path, handler, or file.
 - Opens the source file and places the cursor on the mapping annotation.
 - Event graph picker: publishers and their subscribers in a tree.
+- Scheduled task picker: `@Scheduled` methods with cron, fixed rate, and fixed
+  delay details.
 - Automatic refresh after saving Java files, with debounce.
 - Background refresh when opening a Java file if the cache is stale.
 - Automatic scanner JAR download from GitHub Releases, with SHA-256
@@ -49,15 +51,17 @@ return {
     keys = {
       { "<leader>ce", "<cmd>SpringAnalyzer<cr>", desc = "SpringAnalyzer: endpoints" },
       { "<leader>cE", "<cmd>SpringAnalyzer events<cr>", desc = "SpringAnalyzer: events" },
+      { "<leader>ct", "<cmd>SpringAnalyzer scheduled<cr>", desc = "SpringAnalyzer: scheduled tasks" },
       { "<leader>c<C-r>", "<cmd>SpringAnalyzer refresh<cr>", desc = "SpringAnalyzer: refresh" },
       { "<leader>ci", "<cmd>SpringAnalyzer doctor<cr>", desc = "SpringAnalyzer: diagnostics" },
     },
-    -- ce = endpoints, cE = events, c<C-r> = refresh, ci = diagnostics.
-    -- These avoid LazyVim's ca, cc, cd, cf, cm, co, cr, cs, and cS.
+    -- ce = endpoints, cE = events, ct = scheduled tasks, c<C-r> = refresh,
+    -- ci = diagnostics. These avoid LazyVim's ca, cc, cd, cf, cm, co, cr, cs,
+    -- and cS.
     dependencies = { "folke/snacks.nvim" },
     opts = {
       scanner = {
-        version = "1.2.0",
+        version = "1.3.0",
         auto_download = true,
       },
       auto = {
@@ -88,7 +92,7 @@ Use a directory spec while developing both projects:
   opts = {
     scanner = {
       -- Local JAR wins over auto-download.
-      jar = "/home/dsoles/Java/spring-analyzer/target/spring-analyzer-1.2.0.jar",
+      jar = "/home/dsoles/Java/spring-analyzer/target/spring-analyzer-1.3.0.jar",
     },
     auto = { on_save = false, on_open = false },
   },
@@ -166,6 +170,7 @@ session. To persist it, set `scanner.version` in your config to the new version.
 |---|---|
 | `:SpringAnalyzer` | Open the endpoint picker. |
 | `:SpringAnalyzer events` | Show the publisher -> subscriber tree. |
+| `:SpringAnalyzer scheduled` | Show scheduled tasks. |
 | `:SpringAnalyzer refresh` | Clear the cache and rescan. |
 | `:SpringAnalyzer clear` | Clear the current project cache. |
 | `:SpringAnalyzer clear all` | Clear all SpringAnalyzer caches. |
@@ -185,7 +190,7 @@ require("spring_analyzer").setup({
   scanner = {
     java = nil,        -- defaults to exepath("java") or "java"
     jar = nil,         -- explicit JAR; wins over auto-download
-    version = "1.2.0", -- scanner release to download
+    version = "1.3.0", -- scanner release to download
     auto_download = true,
     update_check = "notify", -- false | "notify" | "auto"
     update_check_ttl = 86400,
@@ -230,6 +235,7 @@ Each entry stores:
 - scanner `stderr`
 - endpoints array
 - events array (publishers and subscribers)
+- scheduled tasks array and `schedulingEnabled`
 
 Writes are atomic (`tmp` + `fs_rename`). A corrupted or incompatible cache is
 ignored and rebuilt.
@@ -250,8 +256,9 @@ A cache is considered stale when:
    java -jar spring-analyzer.jar --format json --verbose <root>
    ```
 
-3. Store the endpoint array in the per-project cache.
-4. Display it with `Snacks.picker.pick`.
+3. Store the endpoint, event, and scheduled-task arrays in the per-project
+   cache.
+4. Display them with `Snacks.picker.pick`.
 5. After saving Java files, debounce and rescan.
 6. When opening Java files, refresh in the background if the cache is stale.
 
@@ -259,15 +266,18 @@ The JSON contract is versioned:
 
 ```json
 {
-  "schemaVersion": 2,
-  "scannerVersion": "1.1.0",
+  "schemaVersion": 3,
+  "scannerVersion": "1.3.0",
+  "schedulingEnabled": true,
   "endpoints": [],
-  "events": []
+  "events": [],
+  "scheduledTasks": []
 }
 ```
 
-The plugin accepts schema versions up to 2. Scanner 1.0.0 (schema 1) still works
-for endpoints; event support requires scanner 1.1.0 or newer.
+The plugin accepts schema versions up to 3. Scanner 1.0.0 (schema 1) still
+works for endpoints; event support requires scanner 1.1.0 or newer; scheduled
+tasks require scanner 1.3.0 (schema 3) or newer.
 
 ## Events
 
@@ -305,10 +315,33 @@ The underlying JSON field is `publisherOrigin`:
 - `external`: publisher outside the repository.
 - `none`: event declared in the repository but never published.
 
+## Scheduled tasks
+
+`:SpringAnalyzer scheduled` lists `@Scheduled` methods in a Snacks picker:
+
+```text
+CRON  0 0 * * * * zone=UTC                 Jobs#hourly            src/main/java/.../Jobs.java:10
+RATE  5000ms                               Jobs#everyFiveSeconds  src/main/java/.../Jobs.java:16
+DELAY 1000ms initialDelay=2000             Jobs#delayed           src/main/java/.../Jobs.java:19
+```
+
+- `CRON` shows the cron expression and, when present, its zone.
+- `RATE` and `DELAY` show the fixed rate or fixed delay plus any initial delay.
+  Numeric values without `timeUnit` are shown as milliseconds (Spring's
+  default).
+- Property placeholders (`${...}`) and ISO-8601 values (`PT10S`) are shown as
+  written; the scanner does not resolve runtime configuration.
+
+The scanner reports `schedulingEnabled` based on `@EnableScheduling`. When it is
+not found, the picker shows a warning but still lists detected tasks.
+
+Confirming a task opens its source file on the `@Scheduled` annotation. The
+preview shows the source file.
+
 ## Picker
 
-The endpoint picker shows one row per endpoint. The event picker shows a tree of
-event -> publisher -> subscriber.
+The endpoint and scheduled-task pickers show one row per entry. The event
+picker shows a tree of event -> publisher -> subscriber.
 
 Endpoint items contain:
 
@@ -317,8 +350,15 @@ Endpoint items contain:
 - `Controller#method`
 - source file and line
 
-Confirming an item opens the file and places the cursor on the mapping
-annotation. The preview shows the source file.
+Scheduled-task items contain:
+
+- schedule type (`CRON`, `RATE`, `DELAY`)
+- schedule expression and optional zone/initial delay
+- `Class#method`
+- source file and line
+
+Confirming an item opens the file and places the cursor on the mapping or
+`@Scheduled` annotation. The preview shows the source file.
 
 ## Limitations
 
@@ -328,6 +368,10 @@ annotation. The preview shows the source file.
 - Publisher detection for `publishEvent`/`multicastEvent` can be name-only when
   the receiver type cannot be resolved. Such publishers are marked with
   `confidence = "name-only"`.
+- `schedulingEnabled` only detects `@EnableScheduling` in source; scheduling
+  enabled through XML or custom configuration is not evaluated.
+- Cron expressions, zones, and fixed-rate/delay placeholders are not resolved
+  against the runtime environment.
 - Synchronous and asynchronous listeners are listed the same; the plugin does
   not distinguish `@Async` or transactional phases.
 - Java only; Kotlin and Groovy are not supported.
@@ -347,7 +391,7 @@ Or set `scanner.jar` to a local build:
 
 ```lua
 scanner = {
-  jar = "/home/dsoles/Java/spring-analyzer/target/spring-analyzer-1.2.0.jar",
+  jar = "/home/dsoles/Java/spring-analyzer/target/spring-analyzer-1.3.0.jar",
 }
 ```
 
@@ -377,7 +421,7 @@ Configure `scanner.java` with a Java 21+ executable if needed.
 - Stable endpoint picker and scanner download.
 - Event publisher/subscriber picker. **Done in 1.2.0.**
 - Scanner update checks and `:SpringAnalyzer update`. **Done in 1.3.0.**
-- Scheduled task extraction.
+- Scheduled task extraction. **Done in 1.5.0.**
 - Optional Telescope adapter.
 
 ## License

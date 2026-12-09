@@ -12,6 +12,7 @@ return {
     keys = {
       { "<leader>ce", "<cmd>SpringAnalyzer<cr>", desc = "SpringAnalyzer: endpoints" },
       { "<leader>cE", "<cmd>SpringAnalyzer events<cr>", desc = "SpringAnalyzer: events" },
+      { "<leader>ct", "<cmd>SpringAnalyzer scheduled<cr>", desc = "SpringAnalyzer: scheduled tasks" },
       { "<leader>c<C-r>", "<cmd>SpringAnalyzer refresh<cr>", desc = "SpringAnalyzer: refresh" },
       { "<leader>ci", "<cmd>SpringAnalyzer doctor<cr>", desc = "SpringAnalyzer: diagnostics" },
     },
@@ -20,11 +21,11 @@ return {
     },
     opts = {
       scanner = {
-        version = "1.2.0",
+        version = "1.3.0",
         auto_download = true,
         update_check = "notify",
         -- Local development override. If set, no download is attempted.
-        -- jar = "/home/dsoles/Java/spring-analyzer/target/spring-analyzer-1.2.0.jar",
+        -- jar = "/home/dsoles/Java/spring-analyzer/target/spring-analyzer-1.3.0.jar",
         include_tests = false,
         include_mvc = false,
       },

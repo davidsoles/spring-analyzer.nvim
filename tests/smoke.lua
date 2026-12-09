@@ -12,6 +12,7 @@ spring.setup({
 assert(type(spring.show) == "function")
 assert(type(spring.refresh) == "function")
 assert(type(spring.show_events) == "function")
+assert(type(spring.show_scheduled) == "function")
 assert(type(spring.update) == "function")
 assert(type(spring.check_updates) == "function")
 assert(type(spring.install) == "function")

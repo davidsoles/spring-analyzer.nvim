@@ -3,7 +3,7 @@ local M = {}
 local uv = vim.uv or vim.loop
 local downloader = require("spring_analyzer.downloader")
 
-local SCHEMA_VERSION = 2
+local SCHEMA_VERSION = 3
 
 local state = {
   scanning = false,
@@ -70,7 +70,7 @@ function M.scan(root, cfg, callback)
   state.root = root
   state.queue = {}
 
-  local function finish(failure, endpoints, events, stderr, jar, scanner_version)
+  local function finish(failure, result)
     if generation ~= state.generation then
       return
     end
@@ -84,15 +84,18 @@ function M.scan(root, cfg, callback)
 
     local data = nil
     if not failure then
-      local jar_stat = jar and uv.fs_stat(jar) or nil
+      result = result or {}
+      local jar_stat = result.jar and uv.fs_stat(result.jar) or nil
       data = {
         schemaVersion = SCHEMA_VERSION,
-        scannerVersion = scanner_version,
-        endpoints = endpoints,
-        events = events or {},
-        stderr = stderr or "",
+        scannerVersion = result.scannerVersion,
+        endpoints = result.endpoints or {},
+        events = result.events or {},
+        scheduledTasks = result.scheduledTasks or {},
+        schedulingEnabled = result.schedulingEnabled,
+        stderr = result.stderr or "",
         scanner = {
-          jar = jar,
+          jar = result.jar,
           jar_mtime = jar_stat and jar_stat.mtime and jar_stat.mtime.sec or nil,
         },
       }
@@ -157,7 +160,20 @@ function M.scan(root, cfg, callback)
           events = {}
         end
 
-        finish(nil, endpoints, events, result.stderr, jar, decoded.scannerVersion)
+        local scheduled_tasks = decoded.scheduledTasks
+        if type(scheduled_tasks) ~= "table" then
+          scheduled_tasks = {}
+        end
+
+        finish(nil, {
+          endpoints = endpoints,
+          events = events,
+          scheduledTasks = scheduled_tasks,
+          schedulingEnabled = decoded.schedulingEnabled,
+          stderr = result.stderr,
+          jar = jar,
+          scannerVersion = decoded.scannerVersion,
+        })
       end)
     end
 
