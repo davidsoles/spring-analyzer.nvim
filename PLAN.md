@@ -9,9 +9,10 @@ caches its output per project, and displays the result with
 1. Run the scanner asynchronously.
 2. Cache results per project.
 3. Display endpoints in a Snacks picker.
-4. Refresh or invalidate the cache manually.
-5. Keep the cache reasonably fresh after saves.
-6. Download the scanner JAR automatically when it is missing.
+4. Display events and scheduled tasks in Snacks pickers.
+5. Refresh or invalidate the cache manually.
+6. Keep the cache reasonably fresh after saves.
+7. Download the scanner JAR automatically when it is missing.
 
 The plugin does not reimplement the parser in Lua. Java source analysis stays in
 the `spring-analyzer` CLI.
@@ -50,7 +51,7 @@ BufWritePost (*.java, pom.xml, build.gradle)
         ├── java -jar spring-analyzer.jar --format json --verbose <root>
         │
         ▼
-  JSON envelope: { schemaVersion, scannerVersion, endpoints, events }
+  JSON envelope: { schemaVersion, scannerVersion, endpoints, events, scheduledTasks, schedulingEnabled }
         │
         ▼
   cache.write(root, data)   (tmp + atomic rename)
@@ -67,6 +68,7 @@ BufWritePost (*.java, pom.xml, build.gradle)
 |---|---|---|
 | `:SpringAnalyzer` | Show fresh cache, or show stale cache and refresh in background, or scan then show. | Yes |
 | `:SpringAnalyzer events` | Show the publisher -> subscriber tree. | Yes |
+| `:SpringAnalyzer scheduled` | Show detected `@Scheduled` tasks. | Yes |
 | `:SpringAnalyzer refresh` | Cancel current scan, clear cache, full scan, show. | Yes |
 | `:SpringAnalyzer clear` | Delete current project cache. | No |
 | `:SpringAnalyzer clear all` | Delete all SpringAnalyzer caches. | No |
@@ -109,15 +111,17 @@ Schema:
   "version": 1,
   "root": "/path/to/project",
   "generated_at": 1760000000,
-  "schemaVersion": 2,
-  "scannerVersion": "1.1.0",
+  "schemaVersion": 3,
+  "scannerVersion": "1.2.0",
   "scanner": {
     "jar": "/path/to/spring-analyzer.jar",
     "jar_mtime": 1759999999
   },
   "stderr": "",
   "endpoints": [],
-  "events": []
+  "events": [],
+  "scheduledTasks": [],
+  "schedulingEnabled": true
 }
 ```
 
@@ -167,6 +171,11 @@ Each item:
 - `preview = "file"` previews the source.
 - `confirm` opens the file and moves the cursor to the annotation line.
 
+Scheduled tasks use a flat list with `CRON`, `RATE`, and `DELAY` rows. The
+schedule expression, optional zone/initial delay, handler, and source file are
+all part of `text`. If `schedulingEnabled` is false, a warning row explains that
+`@EnableScheduling` was not found.
+
 Future: group by controller, filter by verb, copy `curl`, open in split, and an
 optional Telescope adapter.
 
@@ -177,6 +186,7 @@ Commands:
 - `:SpringAnalyzer`
 - `:SpringAnalyzer` (open endpoint picker)
 - `:SpringAnalyzer events` (publisher/subscriber tree)
+- `:SpringAnalyzer scheduled` (scheduled task picker)
 - `:SpringAnalyzer refresh`
 - `:SpringAnalyzer clear [all]`
 - `:SpringAnalyzer status`
@@ -193,6 +203,8 @@ local spring = require("spring_analyzer")
 
 spring.setup(opts)
 spring.show()
+spring.show_events()
+spring.show_scheduled()
 spring.refresh({ root = root, clear = true, show = true, notify = true })
 spring.install()
 spring.doctor()
@@ -244,6 +256,7 @@ Test cases to add:
 - Cache write/read/delete and corruption handling.
 - Scanner argument generation.
 - JSON envelope parsing.
+- Scheduled task and `schedulingEnabled` parsing.
 - Downloader with a local HTTP fixture and checksum mismatch.
 - Picker item mapping (`file`, `pos`).
 - Cancellation and queued callbacks.
@@ -282,6 +295,12 @@ Test cases to add:
 - Detect `publishEvent` / `multicastEvent` calls and resolve event types.
 - Build an event -> publisher -> subscriber tree in Snacks.
 - Treat sync and async listeners the same.
+
+### Phase 1.6 — Scheduled tasks (implemented on feat/scheduled-tasks)
+
+- Parse `scheduledTasks` and `schedulingEnabled` from scanner schema 3.
+- Show `@Scheduled` methods with cron, fixed-rate, and fixed-delay details.
+- Warn when `@EnableScheduling` is not found.
 
 ### Phase 2 — Performance
 

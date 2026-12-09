@@ -29,6 +29,15 @@ local function notify(message, level)
   vim.notify("spring-analyzer: " .. message, level or vim.log.levels.INFO)
 end
 
+---@param data table
+---@return string
+local function scheduling_state(data)
+  if data.schedulingEnabled == nil then
+    return "unknown"
+  end
+  return tostring(data.schedulingEnabled)
+end
+
 ---@param opts? table
 ---@return table
 function M.setup(opts)
@@ -230,8 +239,34 @@ function M.show_events()
   M.refresh({ root = root, clear = false, show_events = true, notify = true })
 end
 
+---Show the scheduled task picker. Scans first when there is no cache.
+function M.show_scheduled()
+  ensure_setup()
+
+  local root = util.root(0, { fallback = true })
+  if not root then
+    notify("could not find a Java/Spring project", vim.log.levels.WARN)
+    return
+  end
+
+  M.check_updates()
+
+  local data = cache.read(root, options)
+  if data then
+    picker.show_scheduled(root, data.scheduledTasks or {}, data.schedulingEnabled, options)
+    if cache.is_stale(data, options) or (data.schemaVersion or 1) < 3 then
+      notify("cache is stale or outdated; refreshing in the background...", vim.log.levels.INFO)
+      M.refresh({ root = root, clear = false, notify = false })
+    end
+    return
+  end
+
+  notify("scanning " .. root .. "...", vim.log.levels.INFO)
+  M.refresh({ root = root, clear = false, show_scheduled = true, notify = true })
+end
+
 ---Run the scanner and update the cache.
----@param opts? { root?: string, clear?: boolean, show?: boolean, notify?: boolean }
+---@param opts? { root?: string, clear?: boolean, show?: boolean, show_events?: boolean, show_scheduled?: boolean, notify?: boolean }
 function M.refresh(opts)
   opts = opts or {}
   ensure_setup()
@@ -278,10 +313,20 @@ function M.refresh(opts)
       picker.show(root, data.endpoints, options)
     elseif opts.show_events then
       picker.show_events(root, data.events or {}, options)
+    elseif opts.show_scheduled then
+      picker.show_scheduled(root, data.scheduledTasks or {}, data.schedulingEnabled, options)
     end
 
     if opts.notify then
-      notify(("%d endpoints updated"):format(#data.endpoints), vim.log.levels.INFO)
+      local message
+      if opts.show_scheduled then
+        message = ("%d scheduled tasks updated"):format(#(data.scheduledTasks or {}))
+      elseif opts.show_events then
+        message = ("%d events updated"):format(#(data.events or {}))
+      else
+        message = ("%d endpoints updated"):format(#data.endpoints)
+      end
+      notify(message, vim.log.levels.INFO)
     end
   end)
 end
@@ -323,6 +368,9 @@ function M.doctor()
   local data = root and cache.read(root, options) or nil
   if data then
     table.insert(lines, ("cache endpoints: %d"):format(#data.endpoints))
+    table.insert(lines, ("cache events: %d"):format(#(data.events or {})))
+    table.insert(lines, ("cache scheduled tasks: %d"):format(#(data.scheduledTasks or {})))
+    table.insert(lines, "scheduling enabled: " .. scheduling_state(data))
     table.insert(lines, "cache status: " .. (cache.is_stale(data, options) and "stale" or "fresh"))
   else
     table.insert(lines, "cache: <empty>")
@@ -446,6 +494,8 @@ function M.status()
     "root: " .. root,
     ("endpoints: %d"):format(#data.endpoints),
     ("events: %d"):format(#(data.events or {})),
+    ("scheduled tasks: %d"):format(#(data.scheduledTasks or {})),
+    ("scheduling enabled: %s"):format(scheduling_state(data)),
     ("cache: %s"):format(cache.path(root, options)),
     ("generated: %s (%ds ago)"):format(os.date("%Y-%m-%d %H:%M:%S", generated), age),
     ("status: %s"):format(cache.is_stale(data, options) and "stale" or "fresh"),

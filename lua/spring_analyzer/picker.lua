@@ -13,6 +13,18 @@ local METHOD_HL = {
   ANY = "Title",
 }
 
+local SCHEDULE_LABEL = {
+  cron = "CRON",
+  ["fixed-rate"] = "RATE",
+  ["fixed-delay"] = "DELAY",
+}
+
+local SCHEDULE_HL = {
+  cron = "DiagnosticInfo",
+  ["fixed-rate"] = "DiagnosticOk",
+  ["fixed-delay"] = "DiagnosticWarn",
+}
+
 ---@param root string
 ---@param endpoint table
 ---@return table
@@ -81,6 +93,87 @@ local function file_pos(root, relative, line)
     return nil, nil
   end
   return util.join(root, relative), { math.max(1, tonumber(line) or 1), 0 }
+end
+
+---Format a numeric schedule value using Spring's default (milliseconds).
+---@param value string?
+---@param unit string?
+---@return string
+local function schedule_value(value, unit)
+  value = value or ""
+  if value == "" then
+    return ""
+  end
+
+  unit = unit or ""
+  if unit ~= "" then
+    return value .. " " .. unit:lower()
+  end
+  if value:match("^%d+$") then
+    return value .. "ms"
+  end
+  return value
+end
+
+---@param task table
+---@return string
+local function schedule_expression(task)
+  local kind = task.scheduleType or ""
+  local value = ""
+
+  if kind == "cron" then
+    value = task.cron or ""
+  elseif kind == "fixed-rate" then
+    value = schedule_value(task.fixedRate, task.timeUnit)
+  elseif kind == "fixed-delay" then
+    value = schedule_value(task.fixedDelay, task.timeUnit)
+  elseif task.cron and task.cron ~= "" then
+    value = task.cron
+  else
+    value = schedule_value(task.fixedRate or task.fixedDelay, task.timeUnit)
+  end
+
+  local parts = {}
+  if value ~= "" then
+    parts[#parts + 1] = value
+  end
+  if task.initialDelay and task.initialDelay ~= "" then
+    parts[#parts + 1] = "initialDelay=" .. schedule_value(task.initialDelay, task.timeUnit)
+  end
+  if task.zone and task.zone ~= "" then
+    parts[#parts + 1] = "zone=" .. task.zone
+  end
+
+  return table.concat(parts, " ")
+end
+
+---@param root string
+---@param task table
+---@return table
+local function scheduled_item(root, task)
+  local file, pos = file_pos(root, task.file, task.line)
+  local kind = task.scheduleType or "unknown"
+  local label = SCHEDULE_LABEL[kind] or kind:upper()
+  local expression = schedule_expression(task)
+  local handler = task.handler or "<unknown>"
+
+  return {
+    kind = "scheduled",
+    task = task,
+    label = label,
+    expression = expression,
+    handler = handler,
+    text = table.concat({
+      label,
+      expression,
+      handler,
+      task.file or "",
+    }, " "),
+    file = file,
+    pos = pos,
+    preview = file and "file"
+      or { text = ("Scheduled task: %s (%s)"):format(handler, expression) },
+  }
 end
 
 ---@param items table[]
@@ -309,6 +402,33 @@ local function event_format(item, picker, snacks)
   return highlights
 end
 
+---@param item table
+---@return table
+local function scheduled_format(item)
+  if item.kind ~= "scheduled" then
+    if item.kind == "note" then
+      return {
+        { "! ", "DiagnosticWarn" },
+        { item.label or "", "DiagnosticWarn" },
+      }
+    end
+    return { { item.label or "", "Comment" } }
+  end
+
+  local task = item.task or {}
+  local kind = task.scheduleType or "unknown"
+
+  return {
+    { string.format("%-5s", item.label), SCHEDULE_HL[kind] or "Title" },
+    { " " },
+    { item.expression or "", "String" },
+    { " " },
+    { item.handler or "", "Function" },
+    { " " },
+    { (task.file or "") .. ":" .. tostring(task.line or 0), "SnacksPickerFile" },
+  }
+end
+
 ---Show endpoints with the snacks.nvim picker.
 ---@param root string
 ---@param endpoints table[]
@@ -355,6 +475,54 @@ function M.show_events(root, events, cfg)
     preview = "preview",
     confirm = confirm,
     matcher = { keep_parents = true },
+    show_empty = true,
+  })
+end
+
+---Show scheduled tasks with the snacks.nvim picker.
+---@param root string
+---@param tasks table[]
+---@param scheduling_enabled boolean?
+---@param cfg SpringAnalyzerConfig
+function M.show_scheduled(root, tasks, scheduling_enabled, cfg)
+  local ok, snacks = pcall(require, "snacks")
+  if not ok or not snacks.picker or not snacks.picker.pick then
+    vim.notify("spring-analyzer: snacks.nvim is not available", vim.log.levels.ERROR)
+    return
+  end
+
+  local items = {}
+  if scheduling_enabled == false then
+    items[#items + 1] = {
+      kind = "note",
+      label = "No @EnableScheduling found; scheduled tasks may not run",
+      text = "scheduling disabled @EnableScheduling",
+      preview = {
+        text = "The scanner did not find @EnableScheduling in this project.\n"
+          .. "Scheduled tasks are still listed, but they may not run at runtime.",
+      },
+    }
+  end
+
+  if #(tasks or {}) == 0 then
+    items[#items + 1] = {
+      kind = "empty",
+      label = "(no scheduled tasks found)",
+      text = "no scheduled tasks",
+      preview = { text = "No @Scheduled methods were found in this project." },
+    }
+  else
+    for _, task in ipairs(tasks) do
+      items[#items + 1] = scheduled_item(root, task)
+    end
+  end
+
+  snacks.picker.pick({
+    title = "SpringAnalyzer Scheduled Tasks",
+    items = items,
+    format = scheduled_format,
+    preview = "preview",
+    confirm = confirm,
     show_empty = true,
   })
 end
