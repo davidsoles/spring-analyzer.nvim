@@ -112,7 +112,7 @@ Schema:
   "root": "/path/to/project",
   "generated_at": 1760000000,
   "schemaVersion": 3,
-  "scannerVersion": "1.2.0",
+  "scannerVersion": "1.3.0",
   "scanner": {
     "jar": "/path/to/spring-analyzer.jar",
     "jar_mtime": 1759999999
@@ -296,7 +296,7 @@ Test cases to add:
 - Build an event -> publisher -> subscriber tree in Snacks.
 - Treat sync and async listeners the same.
 
-### Phase 1.6 — Scheduled tasks (implemented on feat/scheduled-tasks)
+### Phase 1.6 — Scheduled tasks (implemented in 1.5.0)
 
 - Parse `scheduledTasks` and `schedulingEnabled` from scanner schema 3.
 - Show `@Scheduled` methods with cron, fixed-rate, and fixed-delay details.
